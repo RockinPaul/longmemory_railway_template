@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-18
+
+- Server runtime dependencies now come from upstream's frozen `pnpm-lock.yaml`. The build used to
+  pack a tarball and `npm install` it without a lockfile, so every build (and every one-click copy)
+  re-resolved dependency ranges.
+- `railway.json` removed from both services. Config-as-code is deprecated and new services (every
+  one-click copy) never read it; the template definition carries the healthchecks and restart
+  policy.
+
 ## 2026-09-30
 
 - Server build applies `longmemory/patches/` on top of the pinned commit.

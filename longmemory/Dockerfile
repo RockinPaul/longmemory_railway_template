@@ -26,12 +26,14 @@ WORKDIR /workspace/src
 # LM_COMMIT that already carries a fix breaks loudly instead of patching twice.
 COPY patches/ /workspace/patches/
 RUN git apply --verbose /workspace/patches/*.patch
-# Same build upstream's own Dockerfile performs: build the workspace, then pack a tarball so the
-# runtime stage installs only production dependencies.
+# Build the workspace, then reinstall only the server's production dependencies from the same
+# frozen lockfile. Upstream's own Dockerfile instead packs a tarball and `npm install`s it without
+# a lockfile, which re-resolves every dependency range on each build.
 RUN corepack enable \
     && pnpm install --frozen-lockfile \
     && pnpm build \
-    && pnpm pack --pack-destination /tmp/package
+    && rm -rf node_modules \
+    && CI=true pnpm install --frozen-lockfile --prod --filter longmemory
 
 FROM ${NODE_IMAGE} AS runtime
 # gosu drops privileges after the entrypoint has fixed volume ownership as root.
@@ -41,8 +43,10 @@ RUN apt-get update \
     && groupadd --system longmemory \
     && useradd --system --gid longmemory --home /app longmemory
 WORKDIR /app
-COPY --from=build /tmp/package/*.tgz /tmp/longmemory.tgz
-RUN npm install --omit=dev /tmp/longmemory.tgz && rm /tmp/longmemory.tgz
+COPY --from=build /workspace/src/package.json ./package.json
+COPY --from=build /workspace/src/dist ./dist
+COPY --from=build /workspace/src/docs ./docs
+COPY --from=build /workspace/src/node_modules ./node_modules
 
 # LONGMEMORY_HOST=:: gives Node a dual-stack socket, which Railway's IPv6-only private network
 # needs; the image default of 0.0.0.0 is reachable from the public edge but not from the dashboard.

@@ -49,4 +49,4 @@ else
 fi
 
 echo "listening on [${LONGMEMORY_HOST}]:${PORT:-${LONGMEMORY_PORT:-7331}}, database in $DB_DIR"
-exec gosu longmemory ./node_modules/.bin/longmemory serve --mcp-http "$@"
+exec gosu longmemory node /app/dist/cli/index.js serve --mcp-http "$@"
