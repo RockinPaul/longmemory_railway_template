@@ -5,6 +5,9 @@
 # reaches the browser bundle. Upstream's NEXT_PUBLIC_* variables would expose it; they are not used.
 ARG LM_COMMIT=4da4986d0069dbaa59d9209a84e2267749a67b3f
 ARG NODE_IMAGE=node:20-alpine
+ARG CADDY_IMAGE=caddy:2.11.9-alpine
+
+FROM ${CADDY_IMAGE} AS caddy
 
 FROM ${NODE_IMAGE} AS build
 ARG LM_COMMIT
@@ -22,6 +25,11 @@ WORKDIR /workspace/src/dashboard
 RUN npm ci && npm run build
 
 FROM ${NODE_IMAGE} AS runtime
+# The password gate: Caddy's static binary in front of Next.js, and bash for the entrypoint's
+# two-process supervision (`wait -n`).
+RUN apk add --no-cache bash
+COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+COPY Caddyfile /etc/caddy/Caddyfile
 WORKDIR /app
 COPY --from=build /workspace/src/dashboard/package.json ./package.json
 COPY --from=build /workspace/src/dashboard/package-lock.json ./package-lock.json
@@ -33,10 +41,10 @@ RUN addgroup -g 1001 -S nodejs \
     && adduser -u 1001 -S nextjs -G nodejs \
     && chown -R nextjs:nodejs /app
 USER nextjs
+# PORT is Caddy's (the only public listener); Next.js listens on 127.0.0.1:3000 behind it. HOSTNAME
+# is not set here: Railway injects it at run time, so the entrypoint passes -H to Next.js instead.
 ENV NODE_ENV=production \
     PORT=8080
-EXPOSE 3000
-# HOSTNAME is deliberately NOT set here. Railway injects it with the container's own hostname at
-# run time, which overrides any ENV baked into the image, and Next.js binds whatever it finds.
+EXPOSE 8080
 COPY --chmod=755 entrypoint.sh /railway-entrypoint.sh
 ENTRYPOINT ["/railway-entrypoint.sh"]

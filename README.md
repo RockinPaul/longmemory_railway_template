@@ -14,7 +14,7 @@ This template deploys the server and its web dashboard, with the memory database
 | Service | Build | Public | Purpose |
 |---|---|---|---|
 | `longmemory` | upstream source, pinned commit | yes | REST API (`/v1/*`), MCP endpoint (`/mcp`), SQLite database on a volume |
-| `dashboard` | upstream `dashboard/`, pinned commit | yes | Next.js UI to browse, search and manage memories |
+| `dashboard` | upstream `dashboard/`, pinned commit, behind a password | yes | Next.js UI to browse, search and manage memories |
 
 There is no external database. LongMemory stores everything in SQLite on the `longmemory` service's
 volume, which keeps this a cheap two-service deployment.
@@ -22,7 +22,8 @@ volume, which keeps this a cheap two-service deployment.
 ## First run
 
 1. Deploy the template. Both services build from source, so the first deploy takes several minutes.
-2. Open the `dashboard` service's URL to browse memories.
+2. Open the `dashboard` service's URL and sign in as `admin` with the `DASHBOARD_PASSWORD` from the
+   `dashboard` service's variables.
 3. To connect an MCP client, point it at `https://YOUR-LONGMEMORY-DOMAIN/mcp` and send the
    `LONGMEMORY_API_KEY` as a bearer token. Copy that key from the `longmemory` service's variables.
 
@@ -57,17 +58,24 @@ Everything is wired for you; these are the ones worth knowing.
 | `longmemory` | `LONGMEMORY_TELEMETRY` | `false` | Upstream defaults this to `true`; this template turns it off. |
 | `dashboard` | `LONGMEMORY_API_URL` | private URL | Set by reference; the dashboard reaches the server over the private network. |
 | `dashboard` | `LONGMEMORY_API_KEY` | reference | Must match the server's key; set by reference. |
+| `dashboard` | `DASHBOARD_PASSWORD` | generated (24 chars) | Password for the dashboard (user `admin`). The container refuses to start if it is empty or under 12 characters. |
+| `dashboard` | `DASHBOARD_USERNAME` | `admin` | Optional; set it to change the sign-in name. |
 
 ## Security notes
 
-- **The API key is the only boundary.** Anyone holding it can read and write every memory.
+- **The API key and the dashboard password are the boundaries.** Anyone holding the key can read and
+  write every memory through the API. The dashboard calls the API with that key for whoever is signed
+  in, so its password is worth exactly as much. Before 2026-12-02 the dashboard had no password at
+  all: anyone who found its URL could read and write memories through it.
 - **`user_id` is metadata, not tenancy.** A recall sent with one `user_id` returns memories ingested
   under a different one; they all live in one store. Do not treat `user_id` as separation between
   customers or colleagues. Upstream's `worlds` concept is the thing to look at if you need that.
 - **`/health` is intentionally unauthenticated** so the platform can probe it. It reports readiness
   and store counts (nodes, edges, entities) but no memory content.
 - The dashboard reads the key server-side and proxies requests through its own route, so the key is
-  never in the browser bundle. Upstream also offers `NEXT_PUBLIC_API_KEY` for direct browser calls;
+  never in the browser bundle. Next.js listens on `127.0.0.1:3000` only; Caddy, in the same container,
+  is the only listener on `PORT` and asks for the password (HTTP basic auth, hashed at start from
+  stdin, so the password is never in a process's arguments). Upstream also offers `NEXT_PUBLIC_API_KEY` for direct browser calls;
   this template does not use it, because any `NEXT_PUBLIC_*` value ships to the client.
 
 ## How it fits together
@@ -76,13 +84,16 @@ Everything is wired for you; these are the ones worth knowing.
   network; MCP clients talk to `longmemory` directly over HTTPS.
 - `LONGMEMORY_HOST=::` gives the server a dual-stack socket. Railway's private network is IPv6, and
   upstream's default of `0.0.0.0` is reachable from the public edge but not from the dashboard.
-- The dashboard's entrypoint exports `HOSTNAME=::` before starting Next.js. Railway injects
-  `HOSTNAME` with the container's own hostname at run time, overriding anything set in the image,
-  and Next.js binds whatever it finds there.
+- The dashboard's entrypoint starts Next.js with `-H 127.0.0.1 -p 3000`, which overrides the
+  `HOSTNAME` Railway injects at run time, and runs Caddy beside it. If either process exits, the
+  container exits non-zero and Railway restarts it.
 - The database lives in `/data/db`, a subdirectory of the volume, because a Railway volume root
   contains a root-owned `lost+found`. The entrypoint creates and chowns it as root, then drops to
   an unprivileged user with `gosu`.
-- Healthchecks are `/health` on the server and `/api/settings` on the dashboard.
+- Healthchecks are `/health` on the server and `/api/settings` on the dashboard. On the dashboard,
+  Caddy lets only Railway's probe (which arrives with `Host: healthcheck.railway.app`) reach that path
+  without the password, proxies it to Next.js so a dead UI fails the check, and answers it with a
+  bare `ok`. Everything else, `/api/settings` included, needs the password.
 
 ## Bumping LongMemory
 
