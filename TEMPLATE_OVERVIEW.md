@@ -43,9 +43,8 @@ the server and recall becomes semantic; until you do, every boot logs a warning 
 
 Two services build from this template's repository, each from its own directory:
 
-- **longmemory** — the server, built from upstream source at a pinned commit. Upstream publishes no
-  pullable image, and its release tags cannot be used as pins because the default branch is more
-  than 150 commits past the newest tag while reporting a lower version number, so both Dockerfiles
+- **longmemory** — the server, built from upstream source at the commit of release v2.0.1. Upstream
+  publishes no pullable image, and its tags and package versions disagree, so both Dockerfiles
   fetch one commit and assert its SHA. It listens dual-stack, keeps its database in a subdirectory
   of the volume because a Railway volume root holds a root-owned lost+found, and drops privileges
   after preparing that directory. Healthcheck on `/health`; MCP on `/mcp`.

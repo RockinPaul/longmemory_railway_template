@@ -1,6 +1,28 @@
 # Changelog
 
-## 2026-12-02
+## 2026-12-02: LongMemory v2.0.1
+
+- LongMemory `4da4986` → `9d1deee`, the commit of release v2.0.1 (12 commits; its `package.json`
+  says 2.1.0). The "v2" number is mostly a renumbering: the 1.0 rewrite this template already ran
+  is what the v2.0.1 notes describe against v1.3.0.
+- The `longmemory/patches/` step is gone: its one patch (embed project-scoped writes) is upstream
+  as [CaviraOSS/LongMemory#217](https://github.com/CaviraOSS/LongMemory/pull/217) and no longer
+  applies.
+- What changes for a running deployment:
+  - Memory **spaces**: every REST and MCP call takes an optional `space` (`personal`, `team:<id>`,
+    or `all` for reads), and `GET /v1/whoami` reports the identity and its spaces. With the shared
+    API key, as this template runs, there is one space, `personal`, backed by the same store as
+    before.
+  - `/health` reports only readiness; the store counts are behind the key at `/v1/stats`.
+  - The server now reads `LONGMEMORY_TENANT_ID` and `LONGMEMORY_USER_ID` (default `default`). Older
+    builds ignored them, so leave them unset on an existing deployment or its memories move out of
+    reach.
+  - MCP responses no longer carry embedding vectors or a duplicate `structuredContent`
+    (`include_vectors: true` restores vectors per call).
+  - The dashboard's server-side proxy only forwards `/v1/*` and `/health`.
+  - New, opt-in: per-user bearer tokens and teams (`LONGMEMORY_CONTROL_DB`). Not enabled here.
+
+## 2026-12-02: dashboard password
 
 - The dashboard is now behind a password. It forwards `/api/longmemory/*` to the server with the
   server's API key and Next.js has no login of its own, so until now anyone who found the dashboard
