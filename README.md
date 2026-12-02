@@ -71,7 +71,7 @@ Everything is wired for you; these are the ones worth knowing.
   under a different one; they all live in one store. Do not treat `user_id` as separation between
   customers or colleagues. Upstream's `worlds` concept is the thing to look at if you need that.
 - **`/health` is intentionally unauthenticated** so the platform can probe it. It reports readiness
-  only (`{"ok":true}`); the store counts moved behind the key to `/v1/stats`.
+  only (`"ok": true`); the store counts moved behind the key to `/v1/stats`.
 - The dashboard reads the key server-side and proxies requests through its own route, so the key is
   never in the browser bundle. Next.js listens on `127.0.0.1:3000` only; Caddy, in the same container,
   is the only listener on `PORT` and asks for the password (HTTP basic auth, hashed at start from

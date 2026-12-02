@@ -22,6 +22,22 @@
   - The dashboard's server-side proxy only forwards `/v1/*` and `/health`.
   - New, opt-in: per-user bearer tokens and teams (`LONGMEMORY_CONTROL_DB`). Not enabled here.
 
+### Upgrading an existing deployment
+
+Back up the volume first. The store schema is unchanged, and an upgrade in place keeps every
+memory: tested on a copy holding memories written through REST and MCP before the upgrade, which
+kept its counts, returned the ones stored without a project from `POST /v1/recall` and the
+project-scoped ones from `longmemory_recall` with that `project_id`, exactly as before.
+
+**One behaviour change can make memories look lost to an MCP client.** On v2.0.1,
+`longmemory_recall` *without* a `project_id` answers `project_missing: true` with no items, because
+it now resolves the missing id to a project named after the server's working directory (`app`),
+which does not exist. On the previous pin the same call searched every memory stored without a
+project. Memories stored without a project (by `POST /v1/ingest`, or by `longmemory_ingest` with
+no `project_id`, before or after the upgrade) are therefore unreachable through MCP recall, though
+`POST /v1/recall`, the dashboard and `longmemory_explain` by id still return them. Clients that
+always pass a `project_id` are unaffected. Upstream changed this area again after v2.0.1.
+
 ## 2026-12-02: dashboard password
 
 - The dashboard is now behind a password. It forwards `/api/longmemory/*` to the server with the
