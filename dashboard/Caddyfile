@@ -1,0 +1,33 @@
+{
+	admin off
+	auto_https off
+}
+
+# The dashboard holds the server's API key and forwards /api/longmemory/* with it, and Next.js has
+# no login of its own, so without this gate anyone who found the dashboard URL could read and
+# write every memory. Caddy is the only listener on PORT; Next.js runs on loopback behind it.
+:{$PORT:8080} {
+	# Railway's health probe carries no credentials and arrives with Host healthcheck.railway.app
+	# (the public edge routes by Host, so a browser cannot present that Host to this service). It is
+	# proxied to Next.js so a dead UI fails the check, and the body is replaced so the probe learns
+	# only that the app answered. The healthcheck path stays /api/settings, as it was before the gate.
+	@probe {
+		host healthcheck.railway.app
+		path /api/settings
+	}
+	handle @probe {
+		reverse_proxy 127.0.0.1:{$DASHBOARD_INTERNAL_PORT:3000} {
+			@up status 2xx
+			handle_response @up {
+				respond "ok" 200
+			}
+		}
+	}
+
+	handle {
+		basic_auth {
+			{$DASHBOARD_USERNAME} {$DASHBOARD_PASSWORD_HASH}
+		}
+		reverse_proxy 127.0.0.1:{$DASHBOARD_INTERNAL_PORT:3000}
+	}
+}

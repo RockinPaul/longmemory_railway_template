@@ -49,15 +49,18 @@ Two services build from this template's repository, each from its own directory:
   fetch one commit and assert its SHA. It listens dual-stack, keeps its database in a subdirectory
   of the volume because a Railway volume root holds a root-owned lost+found, and drops privileges
   after preparing that directory. Healthcheck on `/health`; MCP on `/mcp`.
-- **dashboard** — the upstream Next.js dashboard. It reads the API key server-side and proxies
-  requests through its own route, so the key never reaches the browser. Healthcheck on
-  `/api/settings`.
+- **dashboard** — the upstream Next.js dashboard behind a password. It reads the API key server-side
+  and proxies requests through its own route, so the key never reaches the browser. Next.js listens
+  on loopback only; Caddy in the same container is the only listener and asks for the password.
+  Healthcheck on `/api/settings`, answered for Railway's probe only.
 
-After deploying, open the dashboard's URL to browse memories. To connect an MCP client, point it at
-the longmemory service's domain with `/mcp` appended and send `LONGMEMORY_API_KEY` as a bearer
-token. That key is the only access boundary: anyone holding it can read and write everything, and
-the `user_id` field on the API is metadata rather than a tenancy boundary, so recalls are not
-separated by it.
+After deploying, open the dashboard's URL and sign in as `admin` with the `DASHBOARD_PASSWORD`
+from the dashboard service's variables; the template generates it. To connect an MCP client, point
+it at the longmemory service's domain with `/mcp` appended and send `LONGMEMORY_API_KEY` as a bearer
+token. There are two access boundaries and both are generated: the API key for the server, and the
+dashboard password, which matters as much because the dashboard calls the API with the key on behalf
+of whoever is signed in. Anyone holding either can read and write every memory, and the `user_id`
+field on the API is metadata rather than a tenancy boundary, so recalls are not separated by it.
 
 Telemetry is disabled in this template; upstream enables it by default.
 
