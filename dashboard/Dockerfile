@@ -3,7 +3,7 @@
 # It talks to the server through its own server-side proxy route (app/api/longmemory/[...path]),
 # so the API key is read from LONGMEMORY_API_URL/LONGMEMORY_API_KEY in the Node process and never
 # reaches the browser bundle. Upstream's NEXT_PUBLIC_* variables would expose it; they are not used.
-ARG LM_COMMIT=4da4986d0069dbaa59d9209a84e2267749a67b3f
+ARG LM_COMMIT=9d1deee08df6f0e519aeb014390ab1429d11eebf
 ARG NODE_IMAGE=node:20-alpine
 ARG CADDY_IMAGE=caddy:2.11.9-alpine
 

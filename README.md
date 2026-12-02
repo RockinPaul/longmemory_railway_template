@@ -71,7 +71,7 @@ Everything is wired for you; these are the ones worth knowing.
   under a different one; they all live in one store. Do not treat `user_id` as separation between
   customers or colleagues. Upstream's `worlds` concept is the thing to look at if you need that.
 - **`/health` is intentionally unauthenticated** so the platform can probe it. It reports readiness
-  and store counts (nodes, edges, entities) but no memory content.
+  only (`"ok": true`); the store counts moved behind the key to `/v1/stats`.
 - The dashboard reads the key server-side and proxies requests through its own route, so the key is
   never in the browser bundle. Next.js listens on `127.0.0.1:3000` only; Caddy, in the same container,
   is the only listener on `PORT` and asks for the password (HTTP basic auth, hashed at start from
@@ -97,16 +97,13 @@ Everything is wired for you; these are the ones worth knowing.
 
 ## Bumping LongMemory
 
-Upstream's releases are not usable as version pins: `main` is over 150 commits past the `v1.3.0`
-tag, and `package.json` on `main` reports a *lower* version than that tag. Both Dockerfiles
-therefore pin a commit SHA and assert it after fetching, so a moved branch fails the build instead
-of silently changing it.
+Both Dockerfiles pin a commit SHA and assert it after fetching, so a moved branch fails the build
+instead of silently changing it. Upstream's tags and `package.json` do not agree (the `v2.0.1` tag
+carries a `package.json` that says 2.1.0, and `v1.3.0` sat 150 commits behind `main` while `main`
+reported 1.0.0), so pin the commit a release tag points to rather than trusting either number.
 
-Change `LM_COMMIT` in `longmemory/Dockerfile` and `dashboard/Dockerfile` to the same new SHA.
-
-The server build also applies every file in `longmemory/patches/`, fixes that are not upstream
-yet, and fails if any of them does not apply. When a bump pulls in one of those fixes, delete its
-patch; each file names the upstream PR to watch.
+Change `LM_COMMIT` in `longmemory/Dockerfile` and `dashboard/Dockerfile` to the same new SHA. The
+server's runtime dependencies come from upstream's frozen `pnpm-lock.yaml` at that commit.
 
 ## Component licenses
 

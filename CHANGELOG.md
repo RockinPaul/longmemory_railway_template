@@ -1,6 +1,44 @@
 # Changelog
 
-## 2026-12-02
+## 2026-12-02: LongMemory v2.0.1
+
+- LongMemory `4da4986` → `9d1deee`, the commit of release v2.0.1 (12 commits; its `package.json`
+  says 2.1.0). The "v2" number is mostly a renumbering: the 1.0 rewrite this template already ran
+  is what the v2.0.1 notes describe against v1.3.0.
+- The `longmemory/patches/` step is gone: its one patch (embed project-scoped writes) is upstream
+  as [CaviraOSS/LongMemory#217](https://github.com/CaviraOSS/LongMemory/pull/217) and no longer
+  applies.
+- What changes for a running deployment:
+  - Memory **spaces**: every REST and MCP call takes an optional `space` (`personal`, `team:<id>`,
+    or `all` for reads), and `GET /v1/whoami` reports the identity and its spaces. With the shared
+    API key, as this template runs, there is one space, `personal`, backed by the same store as
+    before.
+  - `/health` reports only readiness; the store counts are behind the key at `/v1/stats`.
+  - The server now reads `LONGMEMORY_TENANT_ID` and `LONGMEMORY_USER_ID` (default `default`). Older
+    builds ignored them, so leave them unset on an existing deployment or its memories move out of
+    reach.
+  - MCP responses no longer carry embedding vectors or a duplicate `structuredContent`
+    (`include_vectors: true` restores vectors per call).
+  - The dashboard's server-side proxy only forwards `/v1/*` and `/health`.
+  - New, opt-in: per-user bearer tokens and teams (`LONGMEMORY_CONTROL_DB`). Not enabled here.
+
+### Upgrading an existing deployment
+
+Back up the volume first. The store schema is unchanged, and an upgrade in place keeps every
+memory: tested on a copy holding memories written through REST and MCP before the upgrade, which
+kept its counts, returned the ones stored without a project from `POST /v1/recall` and the
+project-scoped ones from `longmemory_recall` with that `project_id`, exactly as before.
+
+**One behaviour change can make memories look lost to an MCP client.** On v2.0.1,
+`longmemory_recall` *without* a `project_id` answers `project_missing: true` with no items, because
+it now resolves the missing id to a project named after the server's working directory (`app`),
+which does not exist. On the previous pin the same call searched every memory stored without a
+project. Memories stored without a project (by `POST /v1/ingest`, or by `longmemory_ingest` with
+no `project_id`, before or after the upgrade) are therefore unreachable through MCP recall, though
+`POST /v1/recall`, the dashboard and `longmemory_explain` by id still return them. Clients that
+always pass a `project_id` are unaffected. Upstream changed this area again after v2.0.1.
+
+## 2026-12-02: dashboard password
 
 - The dashboard is now behind a password. It forwards `/api/longmemory/*` to the server with the
   server's API key and Next.js has no login of its own, so until now anyone who found the dashboard
