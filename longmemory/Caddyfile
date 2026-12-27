@@ -1,0 +1,22 @@
+{
+	admin off
+	auto_https off
+}
+
+# Since LongMemory 2.1.5 the server answers /v1/* and /mcp only when the request's Host header
+# names localhost, and its MCP endpoint accepts exactly localhost:<its own port>. That is DNS
+# rebinding protection for a server on a developer's machine; behind a domain (the public one, or
+# longmemory.railway.internal from the dashboard) every call gets 403 invalid_host while /health
+# stays green. Upstream has no setting for the MCP host list, so this gate is the only listener on
+# PORT and presents the server, bound to loopback, with the Host it expects.
+#
+# Nothing else is rewritten. The API key is still checked by the server on every /v1 and /mcp
+# request, and an Origin header is passed through, so LONGMEMORY_ALLOWED_ORIGINS keeps its upstream
+# meaning for browser clients. /health is proxied, not answered here, so a dead server fails the
+# healthcheck. flush_interval -1 keeps Streamable HTTP responses streaming.
+:{$PORT:8080} {
+	reverse_proxy 127.0.0.1:{$LONGMEMORY_INTERNAL_PORT:7331} {
+		header_up Host localhost:{$LONGMEMORY_INTERNAL_PORT:7331}
+		flush_interval -1
+	}
+}
