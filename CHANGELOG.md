@@ -1,5 +1,78 @@
 # Changelog
 
+## 2026-12-27: LongMemory 2.1.6, served through a Host gate
+
+- LongMemory `9d1deee` (v2.0.1) → `4ff2e74`, the merge of release 2.1.6 into `main` on 2026-12-24
+  (`package.json` 2.1.6; upstream published it to npm but did not tag it). It carries upstream's
+  2.1.4 to 2.1.6 security work: every reported dependency advisory cleared (the MCP SDK's
+  bearer-auth and HTTP transport ones among them), the dashboard proxy's path traversal closed in
+  2.1.4 and again in 2.1.6, permission scoping unified across REST and MCP, and an outbound guard
+  on connectors.
+- **A plain pin bump does not work behind a domain, and deploys green anyway.** Since 2.1.5 the
+  server answers `/v1/*` and `/mcp` only for a localhost `Host` header (its MCP endpoint only for
+  `localhost:<port>`, with no setting to extend the list), and the dashboard's proxy route wants a
+  caller bearer token that the dashboard's own pages never send. Measured on a copy with only the
+  pin changed: healthchecks passed on both services, every API and MCP call through the public
+  domain and from DSH over `longmemory.railway.internal` returned 403 `invalid_host`, and the
+  dashboard signed in and answered 401 to its own requests.
+- So the `longmemory` container now runs Caddy as the only listener on `PORT`, in front of the
+  server on `127.0.0.1:7331`, and presents it with `Host: localhost:7331`. Nothing else is
+  rewritten; the server checks the API key as before. Both processes run as the unprivileged user
+  under a supervisor that exits non-zero if either dies.
+- The dashboard's gate, after the password check, replaces the browser's `Authorization` header
+  with the API key on `/api/longmemory/*`. Next.js runs without the key. The dashboard refuses to
+  start if `LONGMEMORY_API_KEY` holds a character outside letters, digits and `. _ ~ + / = -`,
+  because its proxy route would refuse that token on every request.
+- No variable is added or removed, and the service ports, healthcheck paths and volume are
+  unchanged, so an existing deployment and the DSH + LongMemory template pick this up as an
+  ordinary redeploy.
+
+### What changes for a running deployment
+
+- The store migrates forward on first boot: schema migrations 4 to 8 (embedding cache, connector
+  cursors, space quotas, placement history, quota counters) are added to the three v2.0.1 had.
+  v2.0.1 has not been tried against a migrated database, so back up the volume first and treat a
+  restore as the only way back.
+- **`/v1/stats` and the dashboard's totals are now a scoped view, not the size of the store.** On
+  the test copy they went from 5 nodes and 21 worlds to 3 and 3 right after the upgrade, with all
+  5 nodes and 21 worlds still in the database and every memory still recalled; memories written
+  into other projects before the upgrade were the ones no longer counted. A lower number after
+  upgrading is not data loss. Recall project memories through MCP with their `project_id`.
+- `longmemory_ingest` without a `project_id` now writes into the project named after the server's
+  working directory (`app`), and `longmemory_recall` without one reads from it, so the two agree
+  again for new memories. Memories stored without a project on v2.0.1 or earlier are not moved:
+  `POST /v1/recall` and the dashboard return them, MCP recall without a `project_id` still does not.
+- A request carrying an `Origin` header (a browser) is refused with 403 `invalid_origin` unless the
+  origin is listed in `LONGMEMORY_ALLOWED_ORIGINS`. Requests without one are unaffected. On v2.0.1
+  the header was ignored.
+- One MCP tool is new (`longmemory_manage_memory`, 16 in all), and the MCP server now reports its
+  version as 2.1.6.
+
+### Rehearsal
+
+All on Railway copies deployed from the template, with the synthetic embedding provider.
+
+- **In place.** A copy on v2.0.1 was given two memories through REST, three through MCP (two in a
+  project) and then switched to this branch on the same volume. Healthchecks ran and passed; the
+  log showed no error; the database held migrations 1 to 8 and the same 5 nodes, 1 edge, 21 worlds
+  and 7 entities. REST recall, MCP recall by project, and the dashboard's list, search and stats
+  routes returned the old memories; new writes through REST, MCP and the dashboard were recalled.
+  Without the key: REST 401, MCP 401. Dashboard without or with a wrong password: 401.
+- **Fresh install.** A second copy was connected to this branch before its first boot (the v2.0.1
+  deployment was removed with no runtime log). The database was created with migrations 1 to 8;
+  the same checks passed; the first copy's key and password were refused (401). The server and the
+  gate ran as uid 999. Killing the server process ended the container with status 137 and Railway
+  restarted it with the data intact.
+- **DSH + LongMemory.** A copy of that template wrote a project memory from inside the `dsh`
+  container over the private network on v2.0.1, then its `longmemory` service was switched to this
+  branch: the old memory was recalled, a new one written, and after a restart DSH's own MCP client
+  connected (six authorised `/mcp` requests in the server log with no test traffic). The same copy
+  on the pin-only commit answered 403 `invalid_host` to every one of those calls.
+- `LONGMEMORY_ALLOWED_ORIGINS=https://app.example.org`: that origin 200 on REST and MCP with the
+  right CORS preflight answer, another origin 403, no origin 200.
+- Not exercised: semantic recall with a real embedding provider, and control mode
+  (`LONGMEMORY_CONTROL_DB`, per-user tokens), which this template does not enable.
+
 ## 2026-12-02: LongMemory v2.0.1
 
 - LongMemory `4da4986` → `9d1deee`, the commit of release v2.0.1 (12 commits; its `package.json`

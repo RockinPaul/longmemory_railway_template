@@ -43,15 +43,17 @@ the server and recall becomes semantic; until you do, every boot logs a warning 
 
 Two services build from this template's repository, each from its own directory:
 
-- **longmemory** — the server, built from upstream source at the commit of release v2.0.1. Upstream
-  publishes no pullable image, and its tags and package versions disagree, so both Dockerfiles
-  fetch one commit and assert its SHA. It listens dual-stack, keeps its database in a subdirectory
-  of the volume because a Railway volume root holds a root-owned lost+found, and drops privileges
-  after preparing that directory. Healthcheck on `/health`; MCP on `/mcp`.
-- **dashboard** — the upstream Next.js dashboard behind a password. It reads the API key server-side
-  and proxies requests through its own route, so the key never reaches the browser. Next.js listens
-  on loopback only; Caddy in the same container is the only listener and asks for the password.
-  Healthcheck on `/api/settings`, answered for Railway's probe only.
+- **longmemory** — the server, LongMemory 2.1.6, built from upstream source. Upstream publishes no
+  pullable image and its tags are not a reliable anchor, so both Dockerfiles fetch one commit and
+  assert its SHA. Since 2.1.5 the server only answers requests addressed to localhost, so Caddy in
+  the same container is the listener: it proxies to the server on loopback with the Host header the
+  server accepts, and the server still checks the API key on every call. The database lives in a
+  subdirectory of the volume because a Railway volume root holds a root-owned lost+found, and both
+  processes run unprivileged. Healthcheck on `/health`; MCP on `/mcp`.
+- **dashboard** — the upstream Next.js dashboard behind a password. Next.js listens on loopback
+  only; Caddy in the same container is the only listener, asks for the password, and then attaches
+  the API key to the dashboard's own API route, so the key never reaches the browser. Healthcheck
+  on `/api/settings`, answered for Railway's probe only.
 
 After deploying, open the dashboard's URL and sign in as `admin` with the `DASHBOARD_PASSWORD`
 from the dashboard service's variables; the template generates it. To connect an MCP client, point
@@ -61,7 +63,9 @@ dashboard password, which matters as much because the dashboard calls the API wi
 of whoever is signed in. Anyone holding either can read and write every memory, and the `user_id`
 field on the API is metadata rather than a tenancy boundary, so recalls are not separated by it.
 
-Telemetry is disabled in this template; upstream enables it by default.
+MCP clients and server-side callers need nothing beyond the key. A browser app calling the API
+directly must be listed in `LONGMEMORY_ALLOWED_ORIGINS` on the longmemory service; other origins
+are refused. Telemetry is disabled in this template; upstream enables it by default.
 
 ## Why Deploy LongMemory on Railway?
 
