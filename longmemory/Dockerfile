@@ -1,10 +1,14 @@
-# LongMemory server: REST API plus MCP over HTTP.
+# LongMemory server: REST API plus MCP over HTTP, behind a Host-rewriting gate (see Caddyfile).
 #
 # Upstream publishes no pullable image (the GHCR package is not public), so this builds from a
-# pinned commit. Tags and package.json still disagree (the v2.0.1 tag's package.json says 2.1.0), so
-# the anchor is the commit SHA the v2.0.1 tag points to, asserted after the fetch.
+# pinned commit. Upstream's tags are not a reliable anchor (2.1.6 has a changelog entry and an npm
+# release but no tag, and the v2.0.1 tag has moved), so the anchor is a commit SHA, asserted after
+# the fetch: the merge of release 2.1.6 into main on 2026-12-24, whose package.json says 2.1.6.
 ARG LM_COMMIT=4ff2e74b46341e90a8b142e10d0cf065487650f0
 ARG NODE_IMAGE=node:22-bookworm-slim
+ARG CADDY_IMAGE=caddy:2.11.9-alpine
+
+FROM ${CADDY_IMAGE} AS caddy
 
 FROM ${NODE_IMAGE} AS build
 ARG LM_COMMIT
@@ -43,17 +47,21 @@ COPY --from=build /workspace/src/package.json ./package.json
 COPY --from=build /workspace/src/dist ./dist
 COPY --from=build /workspace/src/docs ./docs
 COPY --from=build /workspace/src/node_modules ./node_modules
+# The gate: Caddy's static binary, the only listener on PORT. It listens dual-stack, which
+# Railway's IPv6-only private network needs for the dashboard to reach this service.
+COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+COPY Caddyfile /etc/caddy/Caddyfile
 
-# LONGMEMORY_HOST=:: gives Node a dual-stack socket, which Railway's IPv6-only private network
-# needs; the image default of 0.0.0.0 is reachable from the public edge but not from the dashboard.
+# PORT is the gate's. The server itself listens on 127.0.0.1:LONGMEMORY_INTERNAL_PORT, which the
+# entrypoint sets, so LONGMEMORY_HOST and LONGMEMORY_PORT are not configurable here.
 # The database lives in a SUBDIRECTORY of the mount: a Railway volume root holds a root-owned
 # lost+found, and the server runs unprivileged.
 ENV NODE_ENV=production \
     PORT=8080 \
-    LONGMEMORY_HOST=:: \
+    LONGMEMORY_INTERNAL_PORT=7331 \
     LONGMEMORY_DB_PATH=/data/db/longmemory.db \
     LONGMEMORY_MCP_HTTP=true \
     LONGMEMORY_TELEMETRY=false
-EXPOSE 7331
+EXPOSE 8080
 COPY --chmod=755 entrypoint.sh /railway-entrypoint.sh
 ENTRYPOINT ["/railway-entrypoint.sh"]

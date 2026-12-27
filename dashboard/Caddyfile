@@ -3,9 +3,16 @@
 	auto_https off
 }
 
-# The dashboard holds the server's API key and forwards /api/longmemory/* with it, and Next.js has
-# no login of its own, so without this gate anyone who found the dashboard URL could read and
-# write every memory. Caddy is the only listener on PORT; Next.js runs on loopback behind it.
+# Next.js has no login of its own, so without this gate anyone who found the dashboard URL could
+# read and write every memory. Caddy is the only listener on PORT; Next.js runs on loopback behind
+# it.
+#
+# Since LongMemory 2.1.5 the dashboard's own proxy route (/api/longmemory/*) no longer reads the
+# API key from its environment: it forwards the caller's "Authorization: Bearer" header and answers
+# 401 without one, and the browser code sends none. So the gate supplies it: once the password has
+# been accepted, the browser's Basic header is replaced by the server's key on that route only. The
+# key is read from the environment at request time ({env.…}), never written into this file, and
+# Next.js is started without it.
 :{$PORT:8080} {
 	# Railway's health probe carries no credentials and arrives with Host healthcheck.railway.app
 	# (the public edge routes by Host, so a browser cannot present that Host to this service). It is
@@ -28,6 +35,13 @@
 		basic_auth {
 			{$DASHBOARD_USERNAME} {$DASHBOARD_PASSWORD_HASH}
 		}
-		reverse_proxy 127.0.0.1:{$DASHBOARD_INTERNAL_PORT:3000}
+		handle /api/longmemory/* {
+			reverse_proxy 127.0.0.1:{$DASHBOARD_INTERNAL_PORT:3000} {
+				header_up Authorization "Bearer {env.LONGMEMORY_API_KEY}"
+			}
+		}
+		handle {
+			reverse_proxy 127.0.0.1:{$DASHBOARD_INTERNAL_PORT:3000}
+		}
 	}
 }

@@ -1,8 +1,8 @@
 # LongMemory dashboard: the Next.js web UI.
 #
 # It talks to the server through its own server-side proxy route (app/api/longmemory/[...path]),
-# so the API key is read from LONGMEMORY_API_URL/LONGMEMORY_API_KEY in the Node process and never
-# reaches the browser bundle. Upstream's NEXT_PUBLIC_* variables would expose it; they are not used.
+# which forwards the bearer token the gate attaches (see Caddyfile), so the API key never reaches
+# the browser. Upstream's NEXT_PUBLIC_* variables would expose it; they are not used.
 ARG LM_COMMIT=4ff2e74b46341e90a8b142e10d0cf065487650f0
 ARG NODE_IMAGE=node:20-alpine
 ARG CADDY_IMAGE=caddy:2.11.9-alpine
