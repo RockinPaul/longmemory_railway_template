@@ -3,7 +3,7 @@
 # Upstream publishes no pullable image (the GHCR package is not public), so this builds from a
 # pinned commit. Tags and package.json still disagree (the v2.0.1 tag's package.json says 2.1.0), so
 # the anchor is the commit SHA the v2.0.1 tag points to, asserted after the fetch.
-ARG LM_COMMIT=9d1deee08df6f0e519aeb014390ab1429d11eebf
+ARG LM_COMMIT=4ff2e74b46341e90a8b142e10d0cf065487650f0
 ARG NODE_IMAGE=node:22-bookworm-slim
 
 FROM ${NODE_IMAGE} AS build
